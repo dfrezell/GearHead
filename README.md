@@ -33,6 +33,7 @@ The script creates a directory junction, which needs no admin rights, so in-game
 | `/gearhead split <0-100>` | Sets the DPS share of the combined score. Survival gets the rest. Default 50. |
 | `/gearhead item <slot, link, or all>` | `all` lists every equipped slot on one line each: base + bonus armor, the enchant and what was read from it, set pieces, and anything not modeled, with totals and a list of flagged items. A slot or link shows how GearHead reads one item in the copyable window: the raw `GetItemStats` keys, the modeled stats, the enchant and how it was counted, and every tooltip line with its type and color. Slots: 1 head, 3 shoulders, 5 chest, 7 legs, 8 feet, 10 hands, 11–12 rings, 13–14 trinkets, 15 back, 16 weapon. |
 | `/gearhead weights` | Shows DPS and survival gains from perturbing the equipped loadout by one step of each stat. |
+| `/gearhead talents` | Shows what each modeled talent adds to DPS and survival: the value of your current ranks and per point, and what one more point would add. Lists taken talents the model does not quantify yet (Rage and rotation talents), and splits your sheet's hit, crit, and dodge into gear, Agility/Defense, talents, and other. |
 | `/gearhead magic <school> <0-100>` / `off` | Sets the share of incoming damage that is magic of one school (fire, nature, frost, shadow, arcane, holy), so resistance gear counts for that fight. Default off (physical only). |
 | `/gearhead dump` | Shows the character snapshot: effective stats, regen, resistances, conversions and their sources, the armor breakdown, buffs, talents, the paw check, and equipped links. |
 | `/gearhead debug <on\|off>` | Toggles debug tracing. The setting is saved. Debug lines appear in the window of the command that produced them. |
@@ -209,6 +210,7 @@ GearHead/
   Profiles/FeralBear.lua  Bear rules, conversions, encounters, provisional list          (pure)
   Loadout.lua             stat-key normalization, slot resolution, gear delta, projection (pure)
   Compare.lua             evaluation, deltas, score, verdict/status, stat weights        (pure)
+  Talents.lua             talent contributions (remove/add ranks) and sheet accounting  (pure)
   Fixtures.lua            synthetic snapshot, encounter, items, expected weights         (pure)
   TestSuite.lua           shared test cases and runner                                   (pure)
   Client.lua              WoW API adapter: snapshot, item loading, events, async compare
@@ -222,6 +224,7 @@ tools/
   link-addon.ps1          junction into the Forever AddOns folder
   analyze-log.lua         combat log analyzer for calibration
 docs/                     design documents and calibration log
+data/druid.json           Forever Druid talent tree (names, ranks, text); checked by tests/data_spec.lua
 samples/                  local combat logs for calibration (git-ignored)
 ```
 

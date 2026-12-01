@@ -12,6 +12,7 @@ Combat.lua
 Profiles\FeralBear.lua
 Loadout.lua
 Compare.lua
+Talents.lua
 Fixtures.lua
 TestSuite.lua
 

@@ -38,7 +38,10 @@ function Mock.install(env)
 		ratingPerPct = { [2] = 1.5, [3] = 12, [6] = 10, [9] = 14, [18] = 10, [24] = 10 },
 		-- Trait tree: spell name -> active rank.
 		talents = { ["Savage Fury"] = 2, ["Rend and Tear"] = 5, ["Thick Hide"] = 3,
-			["Predatory Strikes"] = 3, ["Heart of the Wild"] = 5, ["Natural Instincts"] = 2, ["Feral Instinct"] = 5 },
+			["Predatory Strikes"] = 3, ["Heart of the Wild"] = 5, ["Natural Instincts"] = 2, ["Feral Instinct"] = 3,
+			["Sharpened Claws"] = 2, ["Leader of the Pack"] = 1, ["Nature's Majesty"] = 2, ["Nature's Reach"] = 2,
+			["Feral Swiftness"] = 2, ["Naturalist"] = 5, ["Natural Reaction"] = 0, ["Ferocity"] = 5,
+			["Blood Frenzy"] = 2, ["Genesis"] = 5 },
 	}
 	env._G = env
 

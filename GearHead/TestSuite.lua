@@ -437,6 +437,82 @@ case("Incoming crits and crushing blows (character sheet formulas)", "scoring", 
 	t.near("table capped at 100%", 100 * (0.1 + 0.1), capped.effectiveIncoming)
 end)
 
+-- Walnut in Dire Bear (2026-12-01 dumps), used by the talent cases.
+local function walnutSnapshot()
+	return {
+		level = 60, formID = 8, inBear = true, damageMultiplier = 1.10,
+		talents = { savageFury = 2, rendAndTear = 5, thickHide = 3, predatoryStrikes = 3, heartOfTheWild = 5, naturalInstinct = 2,
+			feralSwiftness = 2, sharpenedClaws = 2, leaderOfThePack = 1, naturesMajesty = 2, naturesReach = 2, naturalist = 5,
+			naturalReaction = 0 },
+		stats = { strength = 235, agility = 156, stamina = 397, ap = 784, weaponDPS = 51.4, maxHealth = 7154,
+			armor = 8330, defense = 343, hit = 0.07, crit = 0.227, expertise = 0.031, haste = 0, dodge = 0.1685, combatRegen = 0 },
+		conversions = { strengthToAP = 2, agilityToAP = 0, agilityPerCritPct = 20, agilityPerDodgePct = 20,
+			staminaToHealth = 10.5, staminaMultiplier = 1.2, itemArmorMultiplier = 4.6, enchantArmorMultiplier = 4.6,
+			defenseArmorPerPoint = 9.2, defenseRatingPerPoint = 1, dodgeRatingPerPct = 12,
+			hitRatingPerPct = 10, critRatingPerPct = 14, hasteRatingPerPct = 10, expertiseRatingPerPct = 10 },
+		equipped = {
+			[1] = { stats = { hitRating = 20, critRating = 14, dodgePct = 1 } }, -- Mask of the Unforgiven + dodge enchant
+			[2] = { stats = { hitRating = 10 } },                                -- Beads of Ogre Might
+			[10] = { stats = { dodgeRating = 12 } },                             -- Feralheart Grips
+			[11] = { stats = { dodgeRating = 6 } },                              -- Ezra's Seal of Authenticity
+		},
+	}
+end
+
+case("Talent removal undoes each talent's effect", "projection", function(t)
+	local Talents, p = ns.Talents, ns.Profiles.FeralBear
+	local snap = walnutSnapshot()
+	local function without(key) return Talents.withRank(snap, p, key, 0) end
+	t.near("Nature's Reach: -4% hit", 0.03, without("naturesReach").stats.hit)
+	t.near("Sharpened Claws: -6% crit", 0.167, without("sharpenedClaws").stats.crit)
+	t.near("Leader of the Pack: -3% crit", 0.197, without("leaderOfThePack").stats.crit)
+	t.near("Nature's Majesty: -4% crit", 0.187, without("naturesMajesty").stats.crit)
+	t.near("Feral Swiftness: -4% dodge", 0.1285, without("feralSwiftness").stats.dodge)
+	t.near("Predatory Strikes: -150% of level AP", 784 - 90, without("predatoryStrikes").stats.ap)
+	t.near("Naturalist: x1.10 -> x1.00", 1.0, without("naturalist").damageMultiplier)
+	local hotw = without("heartOfTheWild")
+	t.near("Heart of the Wild: Stamina / 1.2", 397 / 1.2, hotw.stats.stamina)
+	t.near("Heart of the Wild: health -(66.2 x 10.5)", 7154 - (397 - 397 / 1.2) * 10.5, hotw.stats.maxHealth)
+	-- Thick Hide 3/3 at Defense 343: (3 x 60 + 2 x 43) x 4.6 = 1223.6
+	t.near("Thick Hide: armor", 8330 - 1223.6, without("thickHide").stats.armor)
+	t.eq("Savage Fury: rank read by the model", 0, without("savageFury").talents.savageFury)
+	t.near("Natural Reaction +1 rank: +1% dodge", 0.1785, Talents.withRank(snap, p, "naturalReaction", 1).stats.dodge)
+	-- Caster form: Bear-only talents do nothing.
+	snap.formID, snap.inBear = 0, false
+	t.near("caster: Sharpened Claws has no effect", 0.227, without("sharpenedClaws").stats.crit)
+	t.near("caster: Thick Hide has no effect", 8330, without("thickHide").stats.armor)
+end)
+
+case("Talent contributions and sheet accounting (Walnut)", "scoring", function(t)
+	local Talents, p = ns.Talents, ns.Profiles.FeralBear
+	local snap = walnutSnapshot()
+	local enc = U.copy(p.encounters.boss)
+	local rows = Talents.contributions({ snapshot = snap, encounter = enc, profile = p, settings = { dpsShare = 0.5, maulFraction = 0.25 } })
+	local byKey = {}
+	for _, r in ipairs(rows) do byKey[r.key] = r end
+	t.near("Naturalist: exactly +10% DPS", 10, byKey.naturalist.dps)
+	t.near("Naturalist: no survival effect", 0, byKey.naturalist.survival)
+	t.ok("Thick Hide: survival only", byKey.thickHide.survival > 0 and math.abs(byKey.thickHide.dps) < 1e-9)
+	t.ok("Nature's Reach: worth more vs boss (8% cap) than its per-point floor", byKey.naturesReach.dps > 4)
+	t.near("per point = score / rank", byKey.heartOfTheWild.score / 5, byKey.heartOfTheWild.perPoint)
+	t.ok("Natural Reaction: next point adds survival", byKey.naturalReaction.nextSurvival > 0)
+	t.eq("maxed talents have no next point", nil, byKey.naturalist.nextScore)
+	-- Same-level target: hit is capped at 5%, so Nature's Reach is worth less.
+	local same = Talents.contributions({ snapshot = snap, encounter = U.copy(p.encounters["same-level"]), profile = p,
+		settings = { dpsShare = 0.5, maulFraction = 0.25 } })
+	for _, r in ipairs(same) do
+		if r.key == "naturesReach" then t.ok("Nature's Reach smaller vs same-level", r.dps < byKey.naturesReach.dps) end
+	end
+	-- Accounting: hit 7% = gear 3% + Nature's Reach 4%.
+	local acc = {}
+	for _, a in ipairs(Talents.accounting(snap, p)) do acc[a.stat] = a end
+	t.near("hit: gear", 0.03, acc.hit.gear)
+	t.near("hit: talents", 0.04, acc.hit.talents)
+	t.near("hit: nothing left over", 0, acc.hit.other)
+	t.near("crit: talents (Sharpened Claws 6 + Nature's Majesty 4 + Leader of the Pack 3)", 0.13, acc.crit.talents)
+	t.near("dodge: Agility + Defense", 156 / 20 / 100 + 43 * 0.0004, acc.dodge.fromStats)
+end)
+
 case("Armor reduction fallback", "outcomes", function(t)
 	t.near("zero armor", 0, Combat.armorReduction(0, 63))
 	t.near("3731 armor vs level 60", 3731 / (3731 + 400 + 85 * 60), Combat.armorReduction(3731, 60))

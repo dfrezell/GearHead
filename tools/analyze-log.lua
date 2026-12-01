@@ -57,6 +57,7 @@ local firstFormEvent = nil
 local BLEEDS = { ["Deep Wound"] = true, ["Lacerate"] = true, ["Rend"] = true, ["Garrote"] = true,
 	["Rupture"] = true, ["Rake"] = true, ["Rip"] = true, ["Pounce Bleed"] = true }
 local bleeds = {} -- target GUID -> set of active bleeds
+local lacStacks = {} -- target GUID -> the player's Lacerate stacks
 local function isBleeding(guid) local b = bleeds[guid]; return b ~= nil and next(b) ~= nil end
 
 for line in fh:lines() do
@@ -86,6 +87,11 @@ for line in fh:lines() do
 				bleeds[f[6]] = bleeds[f[6]] or {}
 				bleeds[f[6]][srcGUID .. f[11]] = (event == "SPELL_AURA_APPLIED") or nil
 			end
+			if srcGUID == playerGUID and f[11] == "Lacerate" then
+				if event == "SPELL_AURA_APPLIED" then lacStacks[f[6]] = 1
+				elseif event == "SPELL_AURA_APPLIED_DOSE" or event == "SPELL_AURA_REMOVED_DOSE" then lacStacks[f[6]] = tonumber(f[14])
+				elseif event == "SPELL_AURA_REMOVED" then lacStacks[f[6]] = nil end
+			end
 			if srcGUID == playerGUID then
 				local dst = f[6]
 				if event == "SWING_DAMAGE" or event == "SWING_DAMAGE_LANDED" then
@@ -112,7 +118,7 @@ for line in fh:lines() do
 					spells[#spells + 1] = {
 						t = t, dst = dst, id = tonumber(f[10]), name = f[11], periodic = event == "SPELL_PERIODIC_DAMAGE",
 						amount = tonumber(f[d]), base = tonumber(f[d + 1]), crit = f[d + 7] == "1",
-						event = event, bleed = isBleeding(dst),
+						event = event, bleed = isBleeding(dst), lacStacks = lacStacks[dst] or 0,
 					}
 				elseif event == "SPELL_MISSED" then
 					spellMiss[#spellMiss + 1] = { t = t, dst = dst, id = tonumber(f[10]), name = f[11], kind = f[13] }
@@ -378,6 +384,43 @@ do
 			print(string.format("  %-12s %-13s ratio %s%s (n=%d; predicted: talents %s, +sheet x1.10 on bonus %s)", ab.label,
 				bleeding and "bleeding" or "not bleeding", f2(mean(ratios), 3), se and (" +/- " .. f2(se, 3)) or "",
 				#ratios, f2(talents, 3), f2(withSheet, 3)))
+		end
+	end
+end
+
+-- Lacerate by stack count. Ticks: 15 per stack x Naturalist 1.10 x Genesis 1.10 x Rend and
+-- Tear 1.15 = 20.87 per stack per 3 s, floored. Direct hit: about 10% of a white hit per stack
+-- (including the new application), x1.15 once the target is bleeding.
+do
+	local whiteMean, wn = 0, 0
+	for _, w in ipairs(swings) do if w.base and w.base > 0 then whiteMean = whiteMean + w.base; wn = wn + 1 end end
+	whiteMean = wn > 0 and whiteMean / wn or nil
+	local tick, direct = {}, {}
+	for _, sp in ipairs(spells) do
+		if sp.name == "Lacerate" and sp.base and sp.base > 0 then
+			if sp.periodic and sp.lacStacks > 0 then
+				local b = tick[sp.lacStacks] or { n = 0, s = 0 }; tick[sp.lacStacks] = b
+				b.n = b.n + 1; b.s = b.s + sp.base
+			elseif not sp.periodic then
+				local k = sp.lacStacks -- stacks before this application
+				local b = direct[k] or { n = 0, s = 0 }; direct[k] = b
+				b.n = b.n + 1; b.s = b.s + sp.base
+			end
+		end
+	end
+	if next(tick) or next(direct) then
+		print("\nLacerate by stacks (predicted tick = floor(20.87 x stacks)):")
+		for k = 1, 5 do
+			local b = tick[k]
+			if b then print(string.format("  tick at %d stack(s): n=%3d mean raw %6.1f (predicted %d)", k, b.n, b.s / b.n, math.floor(20.87 * k))) end
+		end
+		for k = 0, 5 do
+			local b = direct[k]
+			if b and whiteMean then
+				local after = math.min(k + 1, 5)
+				print(string.format("  hit with %d stack(s) before: n=%3d mean raw %6.1f = %.3f x white per stack after (%d)",
+					k, b.n, b.s / b.n, b.s / b.n / whiteMean / after, after))
+			end
 		end
 	end
 end

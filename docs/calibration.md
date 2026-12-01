@@ -20,7 +20,7 @@ The status of every damage and health assumption before talent modeling. Details
 | Swing period 2.5 s / (1 + haste) | Confirmed | L1 bimodal gaps (Warchief's Blessing); swing check exact (S7) |
 | White crit ×2.0 | Confirmed | L1 1.995 (n=145), L2 2.004 |
 | Sheet multiplier ×1.10 (Naturalist 5/5) applies to all damage, including Maul's +128 | Confirmed | Permanent (present without Warchief's Blessing, S7). White damage at equal logged AP matches across L1 and L2 (±3%), so Camp Benefits adds nothing. Maul ratios fit "whole ability × 1.10" in both logs (L1 1.296 ± 0.011, L2 1.287 ± 0.013 vs 1.30; Primal Bite 1.171 ± 0.005 vs 1.171). |
-| Maul = (paw + 128) × Savage Fury 1.10 × Rend and Tear 1.15 (bleeding) | Confirmed | As above; non-bleeding Maul 1.128 ± 0.026 vs 1.133 (L2) |
+| Maul = (paw + 128) × Savage Fury 1.10 × Rend and Tear 1.15 (bleeding) | Confirmed | As above; non-bleeding Maul 1.128 ± 0.026 vs 1.133 (L2). Tooltip: 154 = 128 × 1.10 Savage Fury × 1.10 Naturalist. |
 | Rend and Tear: abilities only | Confirmed | White on bleeding / non-bleeding 0.987 (L1) |
 | Target armor reduction (attacker level 60) | Confirmed | L1, within 0.001 on 10 of 11 armor values |
 | Maul crit multiplier 1 + 1.0 × (1 + 10% × Natural Instinct rank) | Confirmed | Natural Instinct 2/2: +20% crit bonus on melee abilities = ×2.20. Observed 2.11 (L1, n=6) and 2.20 (L2, n=3); white crits stay ×2.0. Rank read from the trait config. |
@@ -39,6 +39,17 @@ The status of every damage and health assumption before talent modeling. Details
 | Player dodge from the sheet; attacker miss = 5% + 0.04% × (Defense − attacker skill) | Confirmed | L1 vs levels 59–60: dodge 17–18% vs 16.85%, miss 8.1–8.2% vs 6.7–6.9% (n=379, within noise) |
 | **Attacker crits and crushing blows** | **Was missing; now modeled** | L1: mobs crit 2.9–4.7% (sheet formula 3.1–3.3%). Survival now uses the sheet's crit (5% + 0.04% per skill gap) and crushing (15% vs a +3 boss) formulas. |
 | No in-combat regen | Confirmed | 0.00/s (S2) |
+
+**Talents** (text from `data/druid.json`)
+
+| Assumption | Status | Evidence |
+| --- | --- | --- |
+| Nature's Reach 2/2 (+4% hit) applies to melee | Confirmed | Sheet hit 7% = gear 3% (Mask 2%, Beads 1%) + 4% exactly |
+| Crit talents: Sharpened Claws +6%, Nature's Majesty +4%, Leader of the Pack +3% | Consistent | Sheet crit 22.7% = gear 1% + Agility 7.8% + talents 13% + 0.9% other (base) |
+| Feral Swiftness +4% dodge | Consistent | Sheet dodge 16.85% = gear 2.5% + Agility/Defense 9.5% + 4% + 0.8% other (base) |
+| Predatory Strikes +150% of level AP | Confirmed | Bear − caster AP 270 = Dire Bear 180 + 90 |
+| Primal Bite bonus | Resolved | `druid.json` shows the talent's rank 1 ability (+42). The trained rank 3 is +77, and the in-game tooltip shows **84 = 77 × 1.10 (Naturalist)**, so the game applies Naturalist to the flat bonus. That matches the logs: `baseAmount` already includes all damage multipliers and only crit, glance, and armor are separable; Primal Bite measured +143 over same-AP white on bleeding targets vs 77 × 1.10 × 1.15 + 0.15 × paw ≈ +149 predicted (L1). |
+| Lacerate (rank 5) | Confirmed | Tooltip 90 = 75 × 1.10 Naturalist × 1.10 Genesis (rank 1 in `druid.json` is 20). **Ticks** every 3 s = floor(15 × stacks × 1.10 × 1.10 × 1.15 Rend and Tear) = 20, 41, 62, 83, 104 for 1–5 stacks: exact in L2 (n=37), within 2% in L1 (n=228). Rend and Tear applies to Lacerate's own ticks. **Initial hit** ≈ 0.10 × white raw × stacks after the application (max 5) × 1.15 once the target bleeds: L1 0.115–0.118 per stack (n=236), L2 0.095 on a fresh target and 0.104–0.113 after. Savage Fury does not apply. Not in the swing model yet (rotation phase). |
 | Health modifier 1.05 | Read live (`GetUnitMaxHealthModifier`) | Source not identified (possibly racial) |
 
 ## Sources

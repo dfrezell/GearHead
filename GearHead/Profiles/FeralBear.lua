@@ -22,17 +22,53 @@ local P = {
 	maulCritMultiplier = 2.0,  -- base; Natural Instinct raises the bonus (Compare.maulCritMultiplier)
 	maulFraction = 0.25,       -- fixed share of swings replaced by Maul, provisional
 
-	-- Talents that change Bear gear comparisons. Ranks are read from the active trait
-	-- config by spell name; `assumed` is used only when the client cannot be read.
+	-- Talents with a modeled Bear effect (text from data/druid.json). Ranks are read from
+	-- the active trait config by spell name; `assumed` (Walnut's build) is used only when
+	-- the client cannot be read. `effect` drives Talents.withRank (talent contributions):
+	--   crit / hit / dodge  = fraction per rank, already inside the sheet stats
+	--   apPerLevel          = AP per rank per character level, already inside the sheet AP
+	--   damage              = all-damage multiplier per rank (sheet damage multiplier)
+	--   stamina             = Stamina multiplier per rank in Bear forms
+	--   armor               = Thick Hide base armor (see thickHide* below)
+	--   model               = a rank the combat model reads directly (Maul multipliers)
 	talents = {
-		savageFury = { name = "Savage Fury", assumed = 2 },        -- +5% Maul damage per rank (2/2 = +10%)
-		rendAndTear = { name = "Rend and Tear", assumed = 5 },     -- +3% ability damage vs bleeding targets per rank
-		thickHide = { name = "Thick Hide", assumed = 3 },          -- base armor from level and Defense (see below)
-		predatoryStrikes = { name = "Predatory Strikes", assumed = 3 }, -- AP = 150% of level in form; no gear effect
-		heartOfTheWild = { name = "Heart of the Wild", assumed = 5 },  -- +4% Stamina per rank in Bear forms
+		-- Feral Combat
+		feralSwiftness = { name = "Feral Swiftness", max = 2, assumed = 2, effect = { dodge = 0.02 } },
+		thickHide = { name = "Thick Hide", max = 3, assumed = 3, effect = { armor = true } },
+		savageFury = { name = "Savage Fury", max = 2, assumed = 2, effect = { model = "+5% Maul damage" },
+			understated = "also Swipe (not modeled yet)" },
+		sharpenedClaws = { name = "Sharpened Claws", max = 2, assumed = 2, effect = { crit = 0.03 } },
+		predatoryStrikes = { name = "Predatory Strikes", max = 3, assumed = 3, effect = { apPerLevel = 0.5 } },
+		leaderOfThePack = { name = "Leader of the Pack", max = 1, assumed = 1, effect = { crit = 0.03 } },
 		-- +10% crit damage bonus of melee abilities per rank (2/2: Maul crit 1 + 1.0 x 1.2 = 2.2).
 		-- White swings are unaffected (logs: white 2.0, Maul 2.11-2.20).
-		naturalInstinct = { name = "Natural Instinct", aliases = { "Natural Instincts" }, assumed = 2 },
+		naturalInstinct = { name = "Natural Instinct", aliases = { "Natural Instincts" }, max = 2, assumed = 2,
+			effect = { model = "+10% Maul crit bonus" }, understated = "also Primal Bite, Swipe, and Lacerate crits (not modeled yet)" },
+		rendAndTear = { name = "Rend and Tear", max = 5, assumed = 5, effect = { model = "+3% ability damage vs bleeding" },
+			understated = "also Lacerate hits and ticks and Primal Bite (not modeled yet)" },
+		naturalReaction = { name = "Natural Reaction", max = 5, assumed = 0, effect = { dodge = 0.01 },
+			understated = "also 5 Rage per dodge (Rage not modeled yet)" },
+		-- Balance
+		naturesMajesty = { name = "Nature's Majesty", max = 2, assumed = 2, effect = { crit = 0.02 } },
+		-- "improves your chance to hit by 4%": applies to melee (sheet hit 7% = gear 3% + 4%)
+		naturesReach = { name = "Nature's Reach", max = 2, assumed = 2, effect = { hit = 0.02 } },
+		-- Restoration
+		heartOfTheWild = { name = "Heart of the Wild", max = 5, assumed = 5, effect = { stamina = 0.04 } },
+		naturalist = { name = "Naturalist", max = 5, assumed = 5, effect = { damage = 0.02 } },
+	},
+	-- Taken talents the swing model does not quantify yet, by reason.
+	talentNotes = {
+		["Ferocity"] = "Rage cost (Rage and rotation not modeled yet)",
+		["Blood Frenzy"] = "Rage from crits (Rage not modeled yet)",
+		["Natural Reaction"] = "also Rage from dodges (Rage not modeled yet)",
+		["Furor"] = "Rage on shapeshift (not modeled)",
+		["Feral Instinct"] = "Swipe damage (Swipe not modeled yet)",
+		["Lacerate"] = "ability (Lacerate not modeled yet; enables Rend and Tear)",
+		["Primal Bite"] = "ability (Primal Bite not modeled yet)",
+		["Genesis"] = "periodic damage, e.g. Lacerate ticks (not modeled yet)",
+		["Shredding Attacks"] = "Lacerate Rage cost (not modeled yet)",
+		["Brutal Impact"] = "Bash/Pounce utility",
+		["Feral Charge"] = "utility",
 	},
 	savageFuryPerRank = 0.05,
 	naturalInstinctCritBonusPerRank = 0.10,

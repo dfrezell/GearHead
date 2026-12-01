@@ -674,9 +674,29 @@ case("debug, dump, and weights commands", function(t)
 	t.eq("debug off", false, ns.debugEnabled)
 end)
 
+case("/gearhead talents reports contributions, unmodeled talents, and accounting", function(t)
+	local mock, env, ns = fresh()
+	slash(env, "talents")
+	local text = mock.named.GearHeadOutputFrame.Edit.text
+	t.has("header", text, "Talent contributions")
+	t.has("Naturalist row: +10% DPS", text, "Naturalist           5/5    +10.00%")
+	t.has("Natural Reaction next point", text, "Natural Reaction *   0/5")
+	t.has("understated footnote", text, "* Rend and Tear: also Lacerate hits and ticks and Primal Bite")
+	t.has("understated marker on the row", text, "Rend and Tear *")
+	t.has("unmodeled section", text, "Taken talents not quantified:")
+	t.has("Ferocity noted", text, "Ferocity 5/5: Rage cost")
+	t.has("Genesis noted", text, "Genesis 5/5: periodic damage")
+	t.lacks("modeled talents not listed as unquantified", text, "Naturalist 5/5:")
+	t.has("accounting", text, "Sheet accounting")
+	t.has("summary", mock.chatText(), "talents: best per point:")
+	local snap = ns.Client.captureSnapshot()
+	t.eq("all taken talents recorded", 5, snap.allTalents["Ferocity"].rank)
+	t.eq("untaken talents not recorded", nil, snap.allTalents["Natural Reaction"])
+end)
+
 case("every command opens the window and writes one chat line", function(t)
 	local mock, env = fresh()
-	for _, cmd in ipairs({ "help", "test", "status", "dump", "weights", "item all", "item 1", "profile boss",
+	for _, cmd in ipairs({ "help", "test", "status", "dump", "weights", "talents", "item all", "item 1", "profile boss",
 		"split 60", "magic off", "debug off", "log", "compare " .. mock.link(IDS.betterHelm) }) do
 		mock.clearChat()
 		local win = mock.named.GearHeadOutputFrame

@@ -153,6 +153,7 @@ function H.help()
 	raw("  /gearhead profile <same-level|boss> - set the encounter")
 	raw("  /gearhead split <0-100> - DPS share of the combined score")
 	raw("  /gearhead weights - stat weights for the equipped loadout")
+	raw("  /gearhead talents - what each talent point adds to DPS and survival")
 	raw("  /gearhead magic <school> <0-100> | off - magic share of incoming damage (resistance gear)")
 	raw("  /gearhead dump - character snapshot")
 	raw("  /gearhead item <slot|link|all> - how GearHead reads an item, or all equipped items")
@@ -208,8 +209,10 @@ function Commands.talentLines(snap, ctx)
 	local parts = {}
 	for _, key in ipairs(U.sortedKeys(profile.talents or {})) do
 		local src = snap.talentSource and snap.talentSource[key] or "assumed"
-		parts[#parts + 1] = string.format("%s %d%s", profile.talents[key].name, Compare.talentRank(snap, profile, key),
-			src == "client" and "" or " (assumed)")
+		local rank = Compare.talentRank(snap, profile, key)
+		if rank > 0 then
+			parts[#parts + 1] = string.format("%s %d%s", profile.talents[key].name, rank, src == "client" and "" or " (assumed)")
+		end
 	end
 	local lines = { "  Talents: " .. table.concat(parts, ", ") }
 	lines[#lines + 1] = string.format("  Maul multiplier: x%s (Savage Fury, Rend and Tear at %s bleed uptime); Maul crit x%s (Natural Instinct)",
@@ -492,6 +495,87 @@ function H.magic(arg)
 	ns.settings.magicSchool, ns.settings.magicShare = school, pctValue / 100
 	say(string.format("incoming damage set to %s%% %s, %s%% physical", U.fmt(pctValue, 0), school, U.fmt(100 - pctValue, 0)))
 	return true
+end
+
+-- /gearhead talents: what each talent point adds to modeled DPS and survival.
+function Commands.talentReportLines(snap, ctx)
+	local Talents = ns.Talents
+	local profile = ctx.profile
+	local rows, base = Talents.contributions(ctx)
+	local lines = {}
+	local function add(l) lines[#lines + 1] = l end
+	add(string.format("Talent contributions | base %s DPS, %ss survival", U.fmt(base.dps), U.fmt(base.survival)))
+	add("  " .. Commands.encounterLine(ctx))
+	add("  'rank' columns: what your current ranks add vs. the same character without them. 'next point': one more rank.")
+	add(string.format("  %-19s %5s %9s %10s %8s %10s   %s", "talent", "rank", "DPS", "survival", "score", "per point", "next point"))
+	for _, r in ipairs(rows) do
+		if r.rank > 0 or r.nextScore then
+			local nextText = "maxed"
+			if r.nextScore or r.nextDps or r.nextSurvival then
+				nextText = string.format("%s (DPS %s%%, survival %s%%)", U.fmtSigned(r.nextScore, 2),
+					U.fmtSigned(r.nextDps, 2), U.fmtSigned(r.nextSurvival, 2))
+			end
+			add(string.format("  %-19s %2d/%-2s %8s%% %9s%% %8s %10s   %s%s", r.name .. (r.understated and " *" or ""), r.rank, tostring(r.max or "?"),
+				r.rank > 0 and U.fmtSigned(r.dps, 2) or "-", r.rank > 0 and U.fmtSigned(r.survival, 2) or "-",
+				r.rank > 0 and U.fmtSigned(r.score, 2) or "-", r.rank > 0 and U.fmtSigned(r.perPoint, 2) or "-",
+				nextText, (r.source and r.source ~= "client") and "  (rank assumed)" or ""))
+		end
+	end
+
+	-- Talents whose value is understated because abilities they boost are not modeled.
+	local notes = {}
+	for _, r in ipairs(rows) do
+		if r.understated and (r.rank > 0 or r.nextScore) then
+			notes[#notes + 1] = string.format("    * %s: %s", r.name, r.understated)
+		end
+	end
+	if #notes > 0 then
+		add("  * Understated: the model counts only the effects listed above.")
+		for _, l in ipairs(notes) do add(l) end
+	end
+
+	-- Taken talents the model does not quantify.
+	local modeled = {}
+	for _, t in pairs(profile.talents) do
+		modeled[t.name] = true
+		for _, a in ipairs(t.aliases or {}) do modeled[a] = true end
+	end
+	local other = {}
+	for _, name in ipairs(U.sortedKeys(snap.allTalents or {})) do
+		if not modeled[name] then
+			local info = snap.allTalents[name]
+			other[#other + 1] = string.format("    %s %s/%s: %s", name, tostring(info.rank), tostring(info.max or "?"),
+				profile.talentNotes and profile.talentNotes[name] or "no modeled Bear effect")
+		end
+	end
+	if #other > 0 then
+		add("  Taken talents not quantified:")
+		for _, l in ipairs(other) do add(l) end
+	end
+
+	-- Sheet accounting: hit, crit, dodge from gear, Agility/Defense, talents, and the rest.
+	add("  Sheet accounting (sheet = gear + Agility/Defense + talents + other):")
+	for _, a in ipairs(Talents.accounting(snap, profile)) do
+		add(string.format("    %-5s %s = gear %s + stats %s + talents %s + other %s%s", a.stat, U.fmtPct(a.sheet),
+			U.fmtPct(a.gear), U.fmtPct(a.fromStats), U.fmtPct(a.talents), U.fmtPct(a.other),
+			#a.talentNames > 0 and ("  [" .. table.concat(a.talentNames, ", ") .. "]") or ""))
+	end
+	if snap.formID ~= nil and not snap.inBear then
+		add("  " .. YELLOW .. "Warning: not in Bear form; Bear-only talents show no effect." .. CLOSE)
+	end
+	return lines, rows
+end
+
+function H.talents()
+	local snap = Client.captureSnapshot()
+	local ctx = Client.buildContext(snap)
+	local lines, rows = Commands.talentReportLines(snap, ctx)
+	for _, l in ipairs(lines) do raw(l) end
+	local top = {}
+	for _, r in ipairs(rows) do
+		if r.perPoint and #top < 3 then top[#top + 1] = string.format("%s %s", r.name, U.fmtSigned(r.perPoint, 2)) end
+	end
+	Commands.summary("talents: best per point: " .. (#top > 0 and table.concat(top, ", ") or "n/a"))
 end
 
 function H.weights()

@@ -292,9 +292,10 @@ end
 function Client.readTalents(configID, profile)
 	local ranks, source = {}, {}
 	for key in pairs(profile.talents or {}) do source[key] = "assumed" end
-	if not configID then return ranks, source end
+	local all = {}
+	if not configID then return ranks, source, all end
 	local okCfg, info = call(nil, nil, "C_Traits.GetConfigInfo", configID)
-	if not okCfg or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return ranks, source end
+	if not okCfg or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return ranks, source, all end
 
 	local wanted = {}
 	for key, t in pairs(profile.talents or {}) do
@@ -319,16 +320,21 @@ function Client.readTalents(configID, profile)
 				local okDef, def = call(nil, nil, "C_Traits.GetDefinitionInfo", defID)
 				if okDef and type(def) == "table" then
 					local name = def.overrideName or (def.spellID and spellName(def.spellID))
+					local rank = node.activeRank or node.currentRank or 0
 					local key = name and wanted[name]
 					if key then
-						ranks[key] = node.activeRank or node.currentRank or 0
+						ranks[key] = rank
 						source[key] = "client"
+					end
+					-- Every taken talent, modeled or not (for /gearhead talents).
+					if name and rank > 0 then
+						all[name] = { rank = rank, max = okEntry and type(entry) == "table" and entry.maxRanks or nil }
 					end
 				end
 			end
 		end
 	end
-	return ranks, source
+	return ranks, source, all
 end
 
 -- Capture the character context and effective stats together.
@@ -359,7 +365,7 @@ function Client.captureSnapshot()
 		local okCfg, configID = call(un, "talent config", "C_SpecializationInfo.GetCombatConfigIDForSpecGroup", group)
 		if okCfg then snap.configID = configID end
 	end
-	snap.talents, snap.talentSource = Client.readTalents(snap.configID, profile)
+	snap.talents, snap.talentSource, snap.allTalents = Client.readTalents(snap.configID, profile)
 
 	local s = snap.stats
 	local okStr, _, str = call(un, "strength", "UnitStat", "player", 1)

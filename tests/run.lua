@@ -59,7 +59,11 @@ package.loaded["gearhead_test_runner"] = M
 local spec = assert(loadfile(TESTS .. "/client_spec.lua"))
 local specFailed = spec(M)
 
-local total = (failed or 0) + (specFailed or 0)
+print("")
+print("== GearHead talent data (data/druid.json) ==")
+local dataFailed = assert(loadfile(TESTS .. "/data_spec.lua"))(M)
+
+local total = (failed or 0) + (specFailed or 0) + (dataFailed or 0)
 print("")
 print(total == 0 and "ALL TESTS PASSED" or ("FAILURES: " .. total))
 os.exit(total == 0 and 0 or 1)
