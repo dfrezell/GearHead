@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.1",
+  "diagnostics.disable": ["inject-field", "redundant-parameter", "deprecated", "undefined-field"],
+  "diagnostics.globals": [
+    "GearHeadDB", "SLASH_GEARHEAD1", "SlashCmdList", "DEFAULT_CHAT_FRAME", "CreateFrame",
+    "C_Timer", "C_Item", "C_TooltipInfo", "C_PaperDollInfo", "C_SpecializationInfo", "C_SpellBook",
+    "Item", "issecretvalue", "geterrorhandler", "debugstack",
+    "CR_HIT_MELEE", "CR_CRIT_MELEE", "CR_HASTE_MELEE", "CR_EXPERTISE",
+    "ITEM_SPELL_TRIGGER_ONEQUIP", "ITEM_SPELL_TRIGGER_ONUSE", "ITEM_SPELL_TRIGGER_ONPROC",
+    "setfenv", "jit"
+  ],
+  "workspace.library": []
+}

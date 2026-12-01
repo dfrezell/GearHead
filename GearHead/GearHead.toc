@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: GearHead
+## Notes: Compares gear by modeled DPS and survival. First profile: level 60 Dire Bear.
+## Author: Drew Frezell
+## Version: 0.1.0
+## SavedVariables: GearHeadDB
+## Category: Combat
+
+# Pure calculation modules (also loaded by tests/run.lua)
+Core.lua
+Combat.lua
+Profiles\FeralBear.lua
+Loadout.lua
+Compare.lua
+Fixtures.lua
+TestSuite.lua
+
+# WoW client integration
+Client.lua
+Window.lua
+Commands.lua

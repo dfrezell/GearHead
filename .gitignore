@@ -1,0 +1,11 @@
+# Combat logs used for calibration: large, and they contain other players' names.
+samples/
+
+# Per-user Claude Code settings
+.claude/settings.local.json
+
+# Editor and OS files
+.vscode/
+*.swp
+Thumbs.db
+.DS_Store
