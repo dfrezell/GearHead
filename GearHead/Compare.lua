@@ -257,6 +257,36 @@ function Compare.compareOption(ctx, candidate, option)
 	return result
 end
 
+-- What each stat of a swap contributes to an option's score. Each stat of the gear
+-- delta is projected on its own and scored against the same baseline. Stats interact
+-- (hit and expertise caps, crit room, the armor curve), so the single-stat scores need
+-- not add up to the total; the remainder is returned as `interaction`.
+-- Returns rows { stat, value, dpsPct, survivalPct, score } sorted by |score| (largest
+-- first), and interaction. Returns nil when the option has no score.
+function Compare.statBreakdown(ctx, result)
+	local delta = result.gearDelta and result.gearDelta.stats
+	if not delta or result.score == nil or not result.base then return nil end
+	local rows, sum = {}, 0
+	for _, k in ipairs(U.sortedKeys(delta)) do
+		local v = delta[k]
+		if v ~= 0 then
+			local snap = Loadout.project(ctx.snapshot, { [k] = v }, ctx.profile)
+			local r = Compare.evaluate(snap, ctx.encounter, ctx.profile, ctx.settings, ctx.env)
+			local row = { stat = k, value = v, dpsPct = pctChange(result.base.dps, r.dps),
+				survivalPct = pctChange(result.base.survival, r.survival) }
+			row.score = Compare.score(row.dpsPct, row.survivalPct, result.share)
+			if row.score then sum = sum + row.score end
+			rows[#rows + 1] = row
+		end
+	end
+	table.sort(rows, function(a, b)
+		local av, bv = a.score and math.abs(a.score) or -1, b.score and math.abs(b.score) or -1
+		if av ~= bv then return av > bv end
+		return a.stat < b.stat
+	end)
+	return rows, result.score - sum
+end
+
 -- Stat weights: perturb the equipped loadout by each step and report the change.
 Compare.DEFAULT_STEPS = {
 	{ label = "+1 weapon DPS", stats = { weaponDPS = 1 } },

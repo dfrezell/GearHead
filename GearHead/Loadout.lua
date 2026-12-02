@@ -88,6 +88,24 @@ key("ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", "armorPenRating", UNSUPPORTED)
 
 Loadout.STAT_KEYS = K
 
+-- Display names for canonical stats (tooltip breakdown and reports).
+Loadout.STAT_LABELS = {
+	strength = "Strength", agility = "Agility", stamina = "Stamina",
+	armor = "Armor", bonusArmor = "Bonus armor", enchantArmor = "Armor (enchant)", enchantArmorFlat = "Armor (flat enchant)",
+	health = "Health", hp5 = "Health per 5 sec",
+	ap = "Attack Power", feralAP = "Feral Attack Power", weaponDPS = "Weapon DPS",
+	hitRating = "Hit rating", critRating = "Crit rating", hasteRating = "Haste rating", expertiseRating = "Expertise rating",
+	hitPct = "Hit %", critPct = "Crit %", expertisePct = "Expertise %", dodgePct = "Dodge %",
+	defenseRating = "Defense rating", dodgeRating = "Dodge rating",
+}
+for _, school in ipairs(Loadout.SCHOOLS) do
+	Loadout.STAT_LABELS["resist_" .. school] = school:sub(1, 1):upper() .. school:sub(2) .. " resistance"
+end
+
+function Loadout.statLabel(stat)
+	return Loadout.STAT_LABELS[stat] or tostring(stat)
+end
+
 ---------------------------------------------------------------------------
 -- Permanent enchant text (tooltip line type ItemEnchantmentPermanent).
 -- English patterns; text the patterns cannot read is reported as not modeled.

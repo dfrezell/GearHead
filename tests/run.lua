@@ -17,7 +17,7 @@ local ROOT = TESTS .. "/.."
 local ADDON = ROOT .. "/GearHead"
 
 -- Files that call the WoW API. They are exercised by client_spec.lua instead.
-local CLIENT_ONLY = { ["Client.lua"] = true, ["Window.lua"] = true, ["Commands.lua"] = true }
+local CLIENT_ONLY = { ["Client.lua"] = true, ["Tooltip.lua"] = true, ["Window.lua"] = true, ["Commands.lua"] = true }
 
 local function tocFiles()
 	local files = {}

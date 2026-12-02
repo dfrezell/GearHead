@@ -270,6 +270,62 @@ function Mock.install(env)
 		CreateFromItemID = function(_, id) return newItemObject(id) end,
 	}
 
+	-- Clock (GetTime) and item tooltips (TooltipDataProcessor post-calls).
+	m.time = 100
+	env.GetTime = function() return m.time end
+	env.Enum = { TooltipDataType = { Item = 0 } }
+	m.tooltipPostCalls = {}
+	env.TooltipDataProcessor = {
+		AddTooltipPostCall = function(kind, fn)
+			m.tooltipPostCalls[kind] = m.tooltipPostCalls[kind] or {}
+			table.insert(m.tooltipPostCalls[kind], fn)
+		end,
+	}
+	-- Bag and bank items carry a GUID; chat links carry a hyperlink.
+	m.guids = {}
+	env.C_Item.GetItemLinkByGUID = function(guid)
+		local id = m.guids[guid]
+		return id and m.link(id) or nil
+	end
+	local function newTooltip(name)
+		local tip = { name = name, lines = {}, shown = false, refreshes = 0 }
+		function tip:GetName() return self.name end
+		function tip:AddLine(text, r, g, b) table.insert(self.lines, { left = text, color = { r, g, b } }) end
+		function tip:AddDoubleLine(l, rt, lr, lg, lb, rr, rg, rb)
+			table.insert(self.lines, { left = l, right = rt, color = { lr, lg, lb }, rightColor = { rr, rg, rb } })
+		end
+		function tip:IsShown() return self.shown end
+		function tip:GetItem() return self.itemName, self.itemLink end
+		-- Show the item: clear lines and run the item post-calls, like ProcessInfo.
+		function tip:SetData(data)
+			self.lines, self.shown, self.data = {}, true, data
+			self.itemLink = data.hyperlink or (data.guid and m.guids[data.guid] and m.link(m.guids[data.guid])) or nil
+			for _, fn in ipairs(m.tooltipPostCalls[0] or {}) do fn(self, data) end
+		end
+		function tip:RefreshData()
+			self.refreshes = self.refreshes + 1
+			self:SetData(self.data)
+		end
+		env[name] = tip
+		return tip
+	end
+	newTooltip("GameTooltip")
+	newTooltip("ItemRefTooltip")
+	newTooltip("ShoppingTooltip1")
+	-- Hover a bag item: m.hoverBag(itemID) -> GameTooltip
+	function m.hoverBag(id, tipName)
+		local guid = "Item-" .. id
+		m.guids[guid] = id
+		local tip = env[tipName or "GameTooltip"]
+		tip:SetData({ guid = guid, id = id })
+		return tip
+	end
+	function m.tooltipText(tip)
+		local out = {}
+		for _, l in ipairs(tip.lines) do out[#out + 1] = l.left .. (l.right and ("  " .. l.right) or "") end
+		return table.concat(out, NL)
+	end
+
 	-- Deliver every pending item load in request order.
 	function m.flush()
 		while #m.queue > 0 do

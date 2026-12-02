@@ -35,6 +35,7 @@ The script creates a directory junction, which needs no admin rights, so in-game
 | `/gearhead weights` | Shows DPS and survival gains from perturbing the equipped loadout by one step of each stat. |
 | `/gearhead talents` | Shows what each modeled talent adds to DPS and survival: the value of your current ranks and per point, and what one more point would add. Lists taken talents the model does not quantify yet (Rage and rotation talents), and splits your sheet's hit, crit, and dodge into gear, Agility/Defense, talents, and other. |
 | `/gearhead magic <school> <0-100>` / `off` | Sets the share of incoming damage that is magic of one school (fire, nature, frost, shadow, arcane, holy), so resistance gear counts for that fight. Default off (physical only). |
+| `/gearhead tooltip <on\|off>` | Turns the item tooltip comparison on or off (default on). The setting is saved. |
 | `/gearhead dump` | Shows the character snapshot: effective stats, regen, resistances, conversions and their sources, the armor breakdown, buffs, talents, the paw check, and equipped links. |
 | `/gearhead debug <on\|off>` | Toggles debug tracing. The setting is saved. Debug lines appear in the window of the command that produced them. |
 | `/gearhead log [clear]` | Shows the last 500 debug lines (or clears them). |
@@ -68,6 +69,32 @@ GearHead: Swing DPS estimate
 | `partial` | The swap changes something the model doesn't handle, such as equip/use/proc effects, set bonuses, unknown stat keys, or not being in Bear form. Only the known stat contribution is scored. |
 | `pending` | Item data hasn't loaded yet. No verdict. |
 | `unavailable` | A required input is missing or restricted. Missing data is never treated as zero. |
+
+### Item tooltips
+
+Hovering an equippable item in your bags or bank, or a chat link, adds the comparison to its tooltip. Rings and trinkets with both slots filled show one block per slot, and a two-hander is compared against main hand + off hand.
+
+```text
+GearHead: Raid boss (+3), 50% DPS / 50% survival
+vs Ring A (Finger 1)                      +1.53%
+  DPS +2.89%, survival +0.16%
+  +40 Armor                               +1.17%
+  -8 Stamina                              -1.07%
+  +12 Strength                            +0.77%
+  +10 Hit rating                          +0.67%
+  stat interactions (caps, armor curve)   -0.01%
+  1 effect not modeled (partial)
+vs Ring B (Finger 2)                      +2.20%
+  ...
+```
+
+- The option line is the **score** change: `share × DPS% + (1 − share) × survival%` (the same as `/gearhead compare`). The encounter and split follow `/gearhead profile` and `/gearhead split`.
+- Each stat line is what that stat of the swap (new item minus the item it replaces) adds to the score when it is applied alone. Lost stats are negative.
+- **Stat interactions** is the part of the score that only the combination explains, such as hit or expertise caps, crit room, and the armor curve. It is shown when it is at least 0.01%.
+- Green means better, red means worse, and grey means no change (under 0.005%).
+- `loading...` means item data is not cached yet. The tooltip redraws when it arrives.
+- An item you already wear shows nothing, and other classes see nothing. Outside Bear form the comparison uses your current form's stats and says so.
+- The character snapshot is cached between hovers and refreshed when gear, form, talents, buffs, or stats change, or after 5 seconds.
 
 ## Model (prototype)
 
@@ -191,6 +218,7 @@ After `/reload` on a level 60 Druid in Dire Bear Form:
 3. Run `/gearhead compare` with a stat-only armor piece, then with a weapon that has a different DPS.
 4. Equip the item and compare the character sheet (AP, crit, max health, armor) with the projection from `/gearhead debug on` plus `/gearhead dump` (copy the window text to share it).
 5. Change form or spec and confirm the last comparison re-runs, then switch `/gearhead profile same-level` and `/gearhead split 70` and compare again.
+6. Hover a ring or trinket in your bags: the tooltip should show one block per equipped slot, with the same scores as `/gearhead compare`.
 
 ## Debugging
 
@@ -209,11 +237,12 @@ GearHead/
   Combat.lua              attack table, white/Maul factors, swing DPS, armor, survival   (pure)
   Profiles/FeralBear.lua  Bear rules, conversions, encounters, provisional list          (pure)
   Loadout.lua             stat-key normalization, slot resolution, gear delta, projection (pure)
-  Compare.lua             evaluation, deltas, score, verdict/status, stat weights        (pure)
+  Compare.lua             evaluation, deltas, score, verdict/status, per-stat breakdown, stat weights (pure)
   Talents.lua             talent contributions (remove/add ranks) and sheet accounting  (pure)
   Fixtures.lua            synthetic snapshot, encounter, items, expected weights         (pure)
   TestSuite.lua           shared test cases and runner                                   (pure)
   Client.lua              WoW API adapter: snapshot, item loading, events, async compare
+  Tooltip.lua             item tooltip comparison (TooltipDataProcessor post-call)
   Window.lua              copyable output window (/gearhead dump)
   Commands.lua            /gearhead commands and output formatting
 tests/

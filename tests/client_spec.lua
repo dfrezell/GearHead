@@ -747,6 +747,143 @@ case("handler errors are caught and sent to the error handler", function(t)
 end)
 
 ---------------------------------------------------------------------------
+-- Item tooltips
+---------------------------------------------------------------------------
+local function sameColor(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
+
+-- Every line with a percentage on the right is green when positive, red when negative.
+local function checkColors(t, ns, tip)
+	local C = ns.Tooltip.COLORS
+	local checked = 0
+	for _, l in ipairs(tip.lines) do
+		local v = l.right and tonumber(l.right:match("^([%+%-]%d+%.%d+)%%$"))
+		if v then
+			checked = checked + 1
+			local want = math.abs(v) < 0.005 and C.neutral or (v > 0 and C.up or C.down)
+			t.ok("color of '" .. l.left .. "' " .. l.right, sameColor(want, l.rightColor) and sameColor(want, l.color))
+		end
+	end
+	t.ok("colored lines checked", checked > 0)
+end
+
+local function findLine(tip, needle)
+	for _, l in ipairs(tip.lines) do
+		if l.left:find(needle, 1, true) then return l end
+	end
+end
+
+case("tooltip hook is registered for item tooltips", function(t)
+	local mock, _, ns = fresh()
+	t.ok("hooked", ns.Tooltip.hooked)
+	t.eq("item post-call", 1, mock.tooltipPostCalls[0] and #mock.tooltipPostCalls[0])
+	t.eq("tooltip on by default", true, ns.settings.tooltip)
+end)
+
+case("tooltip compares a bag ring against both equipped rings", function(t)
+	local mock, _, ns = fresh()
+	local tip = mock.hoverBag(IDS.ring)
+	local text = mock.tooltipText(tip)
+	t.has("header", text, "GearHead: Raid boss (+3), 50% DPS / 50% survival")
+	t.has("ring 1 option", text, "vs Ring A (Finger 1)")
+	t.has("ring 2 option", text, "vs Ring B (Finger 2)")
+	t.has("DPS change in color", text, "DPS |cff40ff40+")
+	t.has("survival change", text, ", survival |cff")
+	t.has("Strength row", text, "+12 Strength")
+	t.has("lost Stamina row", text, "-8 Stamina")
+	t.has("lost Agility row", text, "-6 Agility")
+	checkColors(t, ns, tip)
+	local C = ns.Tooltip.COLORS
+	t.ok("Strength is green", sameColor(C.up, findLine(tip, "+12 Strength").rightColor))
+	t.ok("lost Stamina is red", sameColor(C.down, findLine(tip, "-8 Stamina").rightColor))
+end)
+
+case("tooltip breakdown rows add up to the option score", function(t)
+	local mock, _, ns = fresh()
+	local tip = mock.hoverBag(IDS.betterHelm)
+	local total, sum = nil, 0
+	for _, l in ipairs(tip.lines) do
+		local v = l.right and tonumber(l.right:match("^([%+%-]%d+%.%d+)%%$"))
+		if v then
+			if l.left:find("^vs ") then total = v else sum = sum + v end
+		end
+	end
+	t.ok("option score shown", total ~= nil)
+	t.ok("rows add up within rounding", total and math.abs(total - sum) <= 0.02, string.format("%s vs %.2f", tostring(total), sum))
+	t.has("armor row", mock.tooltipText(tip), "+50 Armor")
+	t.has("one option", mock.tooltipText(tip), "vs Old Helm (Head)")
+	checkColors(t, ns, tip)
+end)
+
+case("tooltip says nothing for equipped items and non-equippable items", function(t)
+	local mock = fresh({ setup = function(m)
+		m.addItem({ id = 300, name = "Bandage", equipLoc = "", stats = {} })
+	end })
+	t.eq("equipped ring", "", mock.tooltipText(mock.hoverBag(IDS.ringA)))
+	t.eq("not equippable", "", mock.tooltipText(mock.hoverBag(300)))
+end)
+
+case("tooltip comparison follows settings and can be turned off", function(t)
+	local mock, env, ns = fresh()
+	slash(env, "profile same-level")
+	t.has("encounter in header", mock.tooltipText(mock.hoverBag(IDS.ring)), "Same-level target")
+	slash(env, "tooltip off")
+	t.eq("setting saved", false, env.GearHeadDB.tooltip)
+	t.eq("nothing added", "", mock.tooltipText(mock.hoverBag(IDS.ring)))
+	slash(env, "tooltip on")
+	t.has("back on", mock.tooltipText(mock.hoverBag(IDS.ring)), "vs Ring A")
+	t.eq("shopping tooltips skipped", "", mock.tooltipText(mock.hoverBag(IDS.ring, "ShoppingTooltip1")))
+	t.has("chat links", (function()
+		env.ItemRefTooltip:SetData({ hyperlink = mock.link(IDS.ring) })
+		return mock.tooltipText(env.ItemRefTooltip)
+	end)(), "vs Ring B")
+	t.ok("no errors", #mock.errors == 0)
+	t.ok("snapshot cached", ns.Client.snapshotCache ~= nil)
+end)
+
+case("tooltip shows loading, then refreshes when item data arrives", function(t)
+	local mock = fresh()
+	local tip = mock.hoverBag(IDS.bigMaul)
+	t.has("loading", mock.tooltipText(tip), "loading...")
+	mock.flush()
+	t.eq("refreshed once", 1, tip.refreshes)
+	local text = mock.tooltipText(tip)
+	t.lacks("loaded", text, "loading...")
+	t.has("weapon option", text, "vs Old Maul (Main hand)")
+	t.has("weapon DPS row", text, "+5 Weapon DPS")
+end)
+
+case("tooltip snapshot is refreshed after gear and stat changes", function(t)
+	local mock, _, ns = fresh()
+	local tip = mock.hoverBag(IDS.ring)
+	local gen = ns.Client.snapshotGen
+	mock.hoverBag(IDS.ring)
+	t.eq("cached between hovers", gen, ns.Client.snapshotGen)
+	-- Swap Ring B for the new ring: hovering Ring B now compares it against the new ring.
+	mock.equip(12, IDS.ring)
+	mock.fire("PLAYER_EQUIPMENT_CHANGED", 12)
+	tip = mock.hoverBag(IDS.ringB)
+	t.has("new gear", mock.tooltipText(tip), "vs New Ring (Finger 2)")
+	t.ok("snapshot recaptured", ns.Client.snapshotGen > gen)
+	gen = ns.Client.snapshotGen
+	mock.fire("UNIT_AURA", "target")
+	mock.hoverBag(IDS.ringB)
+	t.eq("other units ignored", gen, ns.Client.snapshotGen)
+	mock.fire("UNIT_AURA", "player")
+	mock.hoverBag(IDS.ringB)
+	t.eq("player buffs invalidate", gen + 1, ns.Client.snapshotGen)
+	mock.time = mock.time + 10
+	mock.hoverBag(IDS.ringB)
+	t.eq("stale after max age", gen + 2, ns.Client.snapshotGen)
+end)
+
+case("tooltip is skipped for other classes", function(t)
+	local mock = fresh()
+	mock.player.class, mock.player.className = "WARRIOR", "Warrior"
+	mock.fire("UNIT_STATS", "player")
+	t.eq("nothing added", "", mock.tooltipText(mock.hoverBag(IDS.ring)))
+end)
+
+---------------------------------------------------------------------------
 local passed, failed = 0, 0
 for _, c in ipairs(cases) do
 	local t = newT()

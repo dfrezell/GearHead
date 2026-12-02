@@ -513,6 +513,40 @@ case("Talent contributions and sheet accounting (Walnut)", "scoring", function(t
 	t.near("dodge: Agility + Defense", 156 / 20 / 100 + 43 * 0.0004, acc.dodge.fromStats)
 end)
 
+case("Per-stat score breakdown (tooltip)", "scoring", function(t)
+	-- Doc upgrade: +1 weapon DPS gives all of the DPS change (+0.919107%) and +9 Stamina
+	-- all of the survival change (+2%). They do not interact, so the rows add up to the score.
+	local ctx = F.context()
+	local r = fixtureCompare(F.items.upgradeWeapon)
+	local rows, interaction = Compare.statBreakdown(ctx, r)
+	t.eq("rows", 2, rows and #rows)
+	local by = {}
+	for _, row in ipairs(rows or {}) do by[row.stat] = row end
+	t.eq("largest first", "stamina", rows and rows[1].stat)
+	t.near("weapon DPS row", 0.5 * 0.919107, by.weaponDPS and by.weaponDPS.score, 1e-5)
+	t.near("weapon DPS adds no survival", 0, by.weaponDPS and by.weaponDPS.survivalPct)
+	t.near("Stamina row", 0.5 * 2, by.stamina and by.stamina.score, 1e-9)
+	t.eq("Stamina value", 9, by.stamina and by.stamina.value)
+	t.near("no interaction", 0, interaction, 1e-9)
+
+	-- Ring C (+12 Strength) replacing Ring A (+8 Stamina): a gain and a loss.
+	local opts = assert(Loadout.resolveOptions(F.items.ring, ctx.snapshot.equipped))
+	local ring = Compare.compareOption(ctx, F.items.ring, opts[1])
+	local rrows, rint = Compare.statBreakdown(ctx, ring)
+	local sum = rint or 0
+	local signs = {}
+	for _, row in ipairs(rrows or {}) do
+		sum = sum + row.score
+		signs[row.stat] = row.score > 0 and "+" or "-"
+	end
+	t.eq("Strength gains", "+", signs.strength)
+	t.eq("lost Stamina costs", "-", signs.stamina)
+	t.near("rows plus interaction = score", ring.score, sum, 1e-9)
+
+	-- No score, no breakdown.
+	t.eq("pending has no breakdown", nil, Compare.statBreakdown(ctx, { gearDelta = { stats = { strength = 1 } } }))
+end)
+
 case("Armor reduction fallback", "outcomes", function(t)
 	t.near("zero armor", 0, Combat.armorReduction(0, 63))
 	t.near("3731 armor vs level 60", 3731 / (3731 + 400 + 85 * 60), Combat.armorReduction(3731, 60))

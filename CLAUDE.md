@@ -17,6 +17,7 @@ Run the tests after every change. In game, `/gearhead test` runs the same calcul
 - **Lua 5.1 (LuaJIT) only.** WoW runs Lua 5.1. Use no `goto`, integer division, or 5.2+ library functions. Use `unpack`, not `table.unpack`, unless it is guarded.
 - **Pure calculation modules** (`Core`, `Combat`, `Profiles/*`, `Loadout`, `Compare`, `Talents`, `Fixtures`, `TestSuite`) never call the WoW API. They take plain tables, so `tests/run.lua` and `/gearhead test` run identical code.
 - **`Client.lua` is the only WoW API adapter.** Every call goes through `call()`/`num()`, so a missing, failing, or restricted ("secret") value becomes **unavailable, never zero**.
+- **`Tooltip.lua`** adds the comparison to item tooltips through `TooltipDataProcessor`. It uses `Client.buildReport` with `Client.cachedSnapshot()`; events in `Client.SNAPSHOT_EVENTS` and the refresh events invalidate the cache. Hook errors are logged, never raised.
 - **`Commands.lua`** formats output. Every command's output goes to the copyable window (`Window.lua`) with one summary line in chat; use `say`/`raw` and `Commands.summary`, not `print`.
 - File order lives in `GearHead/GearHead.toc`, and the test runner reads it from there. Add new pure files before `Client.lua`. A new WoW-only file also goes in `CLIENT_ONLY` in `tests/run.lua`.
 

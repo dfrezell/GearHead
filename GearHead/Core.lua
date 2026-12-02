@@ -140,6 +140,7 @@ ns.DEFAULTS = {
 	magicShare = 0,       -- share of incoming damage that is magic (fight-specific)
 	magicSchool = "fire",
 	debug = false,
+	tooltip = true,       -- add the comparison to item tooltips (bags, bank, links)
 }
 
 -- Fill missing keys in a saved table from DEFAULTS and return it.

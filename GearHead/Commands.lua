@@ -155,6 +155,7 @@ function H.help()
 	raw("  /gearhead weights - stat weights for the equipped loadout")
 	raw("  /gearhead talents - what each talent point adds to DPS and survival")
 	raw("  /gearhead magic <school> <0-100> | off - magic share of incoming damage (resistance gear)")
+	raw("  /gearhead tooltip <on|off> - comparison in item tooltips (bags, bank, links)")
 	raw("  /gearhead dump - character snapshot")
 	raw("  /gearhead item <slot|link|all> - how GearHead reads an item, or all equipped items")
 	raw("  /gearhead debug <on|off> - toggle debug tracing")
@@ -625,6 +626,20 @@ function H.debug(arg)
 		ns.debugEnabled = ns.settings.debug
 	end
 	say("debug " .. (ns.debugEnabled and "on" or "off"))
+end
+
+function H.tooltip(arg)
+	arg = arg and arg:lower() or ""
+	if arg == "on" then
+		ns.settings.tooltip = true
+	elseif arg == "off" then
+		ns.settings.tooltip = false
+	else
+		ns.settings.tooltip = not ns.settings.tooltip
+	end
+	local hooked = ns.Tooltip and ns.Tooltip.hooked
+	say("tooltip comparison " .. (ns.settings.tooltip and "on" or "off")
+		.. ((ns.settings.tooltip and not hooked) and " (tooltip hook unavailable in this client)" or ""))
 end
 
 -- Show a compare report: in the current window when a command or update is running,

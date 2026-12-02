@@ -643,6 +643,55 @@ local function linkFromInput(input)
 	return nil
 end
 
+-- Compare a loaded item link against the snapshot's equipped gear, synchronously.
+-- Returns { candidate, options = { result... }, context } or { candidate, context, error }.
+-- A result is "pending" when the candidate or a displaced item is not loaded yet.
+function Client.buildReport(link, snapshot)
+	snapshot = snapshot or Client.captureSnapshot()
+	local ctx = Client.buildContext(snapshot)
+	local candidate = Client.readItem(link)
+	local options, why = Loadout.resolveOptions(candidate, snapshot.equipped)
+	if not options then
+		return { candidate = candidate, context = ctx, error = why }
+	end
+	local results = {}
+	for i, option in ipairs(options) do
+		local r = Compare.compareOption(ctx, candidate, option)
+		for _, w in ipairs(ctx.warnings) do table.insert(r.unsupported, w) end
+		if #ctx.warnings > 0 and r.status ~= "pending" and r.status ~= "unavailable" then
+			r.status = "partial"
+		end
+		results[i] = r
+	end
+	return { candidate = candidate, options = results, context = ctx }
+end
+
+-- Snapshot reused across tooltip hovers. Reading all 19 slots is too slow to repeat
+-- on every tooltip refresh, so the snapshot is kept until gear, form, talents, buffs,
+-- or stats change (events below) or it is SNAPSHOT_MAX_AGE seconds old. A snapshot
+-- with equipped items still loading is not kept.
+Client.SNAPSHOT_MAX_AGE = 5
+Client.snapshotGen = 0
+function Client.invalidateSnapshot()
+	Client.snapshotCache = nil
+end
+
+function Client.cachedSnapshot()
+	local now = num(nil, nil, "GetTime")
+	local c = Client.snapshotCache
+	if c and (now == nil or c.time == nil or now - c.time <= Client.SNAPSHOT_MAX_AGE) then
+		return c.snap, c.gen
+	end
+	local snap = Client.captureSnapshot()
+	Client.snapshotGen = Client.snapshotGen + 1
+	local complete = true
+	for slot in pairs(snap.links) do
+		if snap.equipped[slot] == nil then complete = false end
+	end
+	Client.snapshotCache = complete and { snap = snap, time = now, gen = Client.snapshotGen } or nil
+	return snap, Client.snapshotGen
+end
+
 -- input = { link = "|Hitem:...|h" } or { itemID = n }
 -- onResult(report) is called only for the current request. report =
 -- { candidate, options = { result... }, context, error? }
@@ -676,24 +725,7 @@ function Client.compare(input, onResult)
 				return
 			end
 			-- Recheck class, form, and gear immediately before calculating.
-			local snapshot = Client.captureSnapshot()
-			local ctx = Client.buildContext(snapshot)
-			local candidate = Client.readItem(link)
-			local options, why = Loadout.resolveOptions(candidate, snapshot.equipped)
-			if not options then
-				deliver({ candidate = candidate, context = ctx, error = why })
-				return
-			end
-			local results = {}
-			for i, option in ipairs(options) do
-				local r = Compare.compareOption(ctx, candidate, option)
-				for _, w in ipairs(ctx.warnings) do table.insert(r.unsupported, w) end
-				if #ctx.warnings > 0 and r.status ~= "pending" and r.status ~= "unavailable" then
-					r.status = "partial"
-				end
-				results[i] = r
-			end
-			deliver({ candidate = candidate, options = results, context = ctx })
+			deliver(Client.buildReport(link, Client.captureSnapshot()))
 		end)
 	end
 
@@ -719,6 +751,12 @@ local REFRESH_EVENTS = {
 	"PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORM", "ACTIVE_TALENT_GROUP_CHANGED",
 	"TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE",
 }
+-- Events that only invalidate the cached snapshot (unit events: player only).
+local SNAPSHOT_EVENTS = {
+	UNIT_AURA = true, UNIT_STATS = true, UNIT_MAXHEALTH = true, UNIT_RESISTANCES = true,
+	UNIT_ATTACK_POWER = true, COMBAT_RATING_UPDATE = true, PLAYER_LEVEL_UP = true,
+}
+Client.SNAPSHOT_EVENTS = SNAPSHOT_EVENTS
 
 -- After the compared item is equipped, compare the projection with the new
 -- character sheet. Returns the matching result and the fresh snapshot, or nil.
@@ -784,9 +822,12 @@ function Client.onEvent(_, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		local snap = Client.captureSnapshot()
 		ns.log("login snapshot: class=%s form=%s build=%s", tostring(snap.class), tostring(snap.formID), tostring(snap.build))
+	elseif SNAPSHOT_EVENTS[event] then
+		if not (event:sub(1, 5) == "UNIT_" and arg1 ~= "player") then Client.invalidateSnapshot() end
 	else
 		for _, e in ipairs(REFRESH_EVENTS) do
 			if e == event then
+				Client.invalidateSnapshot()
 				scheduleRefresh(event)
 				break
 			end
@@ -802,7 +843,9 @@ if G.CreateFrame then
 	local frame = G.CreateFrame("Frame")
 	Client.frame = frame
 	frame:SetScript("OnEvent", Client.onEvent)
-	for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", unpack(REFRESH_EVENTS) }) do
+	local events = { "ADDON_LOADED", "PLAYER_LOGIN", unpack(REFRESH_EVENTS) }
+	for _, e in ipairs(U.sortedKeys(SNAPSHOT_EVENTS)) do events[#events + 1] = e end
+	for _, event in ipairs(events) do
 		-- Some events may not exist in this client; registering them must not break loading.
 		local ok = pcall(frame.RegisterEvent, frame, event)
 		if not ok then ns.log("event %s not available", event) end
